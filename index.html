@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Garias - Campo Minado</title>
+    <style>
+        body { background: #121212; color: white; font-family: sans-serif; text-align: center; margin: 0; padding: 20px; }
+        .grid { 
+            display: grid; grid-template-columns: repeat(8, 1fr); 
+            width: 320px; gap: 4px; margin: 20px auto; 
+            background: #333; padding: 5px; border-radius: 8px;
+        }
+        .cell { 
+            width: 36px; height: 36px; background: #444; border-radius: 4px;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: bold; cursor: pointer; user-select: none;
+        }
+        .cell.revealed { background: #222; cursor: default; }
+        .cell.mine { background: #e74c3c; }
+        .n1 { color: #3498db; } .n2 { color: #2ecc71; } .n3 { color: #e67e22; }
+        .info { margin-bottom: 10px; color: #4a90e2; font-size: 20px; }
+        .btn-reset { background: #6a1b9a; border: none; color: white; padding: 12px 25px; border-radius: 8px; cursor: pointer; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h2>CAMPO MINADO</h2>
+    <div id="status" class="info">Cuidado onde clica! 💣</div>
+
+    <div id="minefield" class="grid"></div>
+
+    <button class="btn-reset" onclick="initGame()">REINICIAR MAPA</button>
+
+    <script>
+        const size = 8, minesCount = 10;
+        let board = [], revealedCount = 0, gameOver = false;
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSfx(f, t, d) {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = t; o.frequency.value = f;
+            g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + d);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime + d);
+        }
+
+        function initGame() {
+            const grid = document.getElementById("minefield");
+            grid.innerHTML = "";
+            board = []; revealedCount = 0; gameOver = false;
+            document.getElementById("status").innerText = "Cuidado onde clica! 💣";
+
+            // Criar tabuleiro vazio
+            for(let i=0; i<size*size; i++) board.push({ mine: false, count: 0, revealed: false });
+
+            // Colocar bombas
+            let placed = 0;
+            while(placed < minesCount) {
+                let pos = Math.floor(Math.random() * (size*size));
+                if(!board[pos].mine) { board[pos].mine = true; placed++; }
+            }
+
+            // Calcular números
+            for(let i=0; i<size*size; i++) {
+                if(board[i].mine) continue;
+                let neighbors = getNeighbors(i);
+                board[i].count = neighbors.filter(n => board[n].mine).length;
+            }
+
+            // Renderizar
+            board.forEach((c, i) => {
+                const el = document.createElement("div");
+                el.className = "cell";
+                el.id = `c-${i}`;
+                el.onclick = () => reveal(i);
+                grid.appendChild(el);
+            });
+        }
+
+        function getNeighbors(i) {
+            let n = [], r = Math.floor(i/size), c = i%size;
+            for(let x=-1; x<=1; x++) {
+                for(let y=-1; y<=1; y++) {
+                    if(x===0 && y===0) continue;
+                    if(r+x >= 0 && r+x < size && c+y >= 0 && c+y < size) n.push((r+x)*size + (c+y));
+                }
+            }
+            return n;
+        }
+
+        function reveal(i) {
+            if(gameOver || board[i].revealed) return;
+            const el = document.getElementById(`c-${i}`);
+            board[i].revealed = true;
+            el.classList.add("revealed");
+
+            if(board[i].mine) {
+                el.classList.add("mine");
+                el.innerText = "💥";
+                gameOver = true;
+                playSfx(100, 'sawtooth', 0.5);
+                document.getElementById("status").innerText = "BUUM! Você perdeu.";
+                return;
+            }
+
+            revealedCount++;
+            playSfx(400, 'sine', 0.05);
+            if(board[i].count > 0) {
+                el.innerText = board[i].count;
+                el.classList.add(`n${board[i].count}`);
+            } else {
+                getNeighbors(i).forEach(n => reveal(n)); // Revelar vazios em cascata
+            }
+
+            if(revealedCount === size*size - minesCount) {
+                document.getElementById("status").innerText = "VITÓRIA! Campo limpo. 🎉";
+                gameOver = true;
+            }
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
